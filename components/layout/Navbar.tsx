@@ -87,6 +87,7 @@ export default function Navbar() {
             </svg>
           </button>
           <Link href="/about" prefetch={false} className={getNavLinkClass('/about')}>About</Link>
+          <Link href="/people" prefetch={false} className={getNavLinkClass('/people')}>People</Link>
           <Link href="/services" prefetch={false} className={getNavLinkClass('/services')}>Services</Link>
           <Link href="/sectors" prefetch={false} className={getNavLinkClass('/sectors')}>Sectors</Link>
           <Link href="/projects" prefetch={false} className={getNavLinkClass('/projects')}>Projects</Link>
@@ -177,6 +178,11 @@ export default function Navbar() {
               className={getMobileNavLinkClass('/about')}
             >
               About
+            </Link>
+            <Link href="/people" prefetch={false} onClick={() => setOpen(false)}
+              className={getMobileNavLinkClass('/people')}
+            >
+              People
             </Link>
             <Link href="/services" prefetch={false} onClick={() => setOpen(false)}
               className={getMobileNavLinkClass('/services')}
