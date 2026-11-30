@@ -59,7 +59,7 @@ export function PeopleClient() {
   return (
     <div className="bg-[#0b0f19] min-h-screen text-slate-300 font-sans selection:bg-gold selection:text-[#0b0f19]">
       {/* Editorial Page Header */}
-      <section className="relative bg-[#0b0f19] text-white pt-40 pb-16 md:pb-24 border-b border-white/5 overflow-hidden">
+      <section className="relative bg-[#0b0f19] text-white pt-28 pb-4 border-b border-white/5 overflow-hidden">
         <div className="absolute inset-0 grid-bg opacity-20" />
         <div className="relative container mx-auto px-6 lg:px-12">
           <Reveal>
@@ -77,7 +77,7 @@ export function PeopleClient() {
       </section>
 
       {/* BSBG-Style Portrait Grid */}
-      <section className="py-20 md:py-28 bg-[#0b0f19]">
+      <section className="pt-2 pb-20 md:pb-28 bg-[#0b0f19]">
         <div className="container mx-auto px-6 lg:px-12">
           {peopleData.length === 0 ? (
             <div className="border border-white/10 bg-[#0f172a]/40 px-8 py-16 text-center rounded-sm">
