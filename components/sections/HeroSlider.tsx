@@ -9,7 +9,7 @@ const slides = [
     eyebrow: 'MEP · SUSTAINABILITY · BIM · COMMISSIONING',
     title: <><span>Engineering</span><span>high-<span className="word-performance">pe<span className="kern-rf">r</span>fo<span className="kern-rm">r</span>mance</span></span><span>buildings</span></>,
     desc: <>SEED delivered MEP Design and Supervision for Wasl Tower, one of Dubai’s most iconic mixed-use developments, providing integrated engineering solutions that enhance building <span className="word-performance-body">pe<span className="kern-rf-body">r</span>fo<span className="kern-rm-body">r</span>mance</span>, coordination and long-term operational excellence.</>,
-    image: '/projects/mandarin-wasl-tower.webp',
+    image: '/image copy 2.png',
     projectInfo: 'Wasl Tower — Dubai, UAE',
   },
   {
