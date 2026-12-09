@@ -19,7 +19,7 @@ function LinkedInIcon({ className = 'w-5 h-5' }: { className?: string }) {
 /**
  * Interactive BSBG-inspired portrait grid and profile detail modal for `/people`.
  */
-export function PeopleClient() {
+export function PeopleClient({ people = peopleData }: { people?: PersonMember[] }) {
   const [selectedPerson, setSelectedPerson] = useState<PersonMember | null>(null);
 
   useEffect(() => {
@@ -90,7 +90,7 @@ export function PeopleClient() {
       {/* BSBG-Style Portrait Grid */}
       <section className="pt-2 pb-20 md:pb-28 bg-[#0b0f19]">
         <div className="container mx-auto px-6 lg:px-12">
-          {peopleData.length === 0 ? (
+          {people.length === 0 ? (
             <div className="border border-white/10 bg-[#0f172a]/40 px-8 py-16 text-center rounded-sm">
               <span className="text-gold text-[10px] font-semibold tracking-[0.25em] uppercase mb-3 block">
                 Leadership &amp; Team Directory
@@ -101,7 +101,7 @@ export function PeopleClient() {
             </div>
           ) : (
             <Stagger className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-10">
-              {peopleData.map(renderPersonCard)}
+              {people.map(renderPersonCard)}
             </Stagger>
           )}
         </div>

@@ -257,3 +257,45 @@ export const getActiveVacanciesCached = cache(
     }
   }
 );
+
+// 9. People / team members (admin People module + public /people page)
+// Returns `tableMissing: true` when the `people` table has not been created yet,
+// so callers can fall back to the static `src/data/people.ts` list.
+export interface PersonRow {
+  id: string;
+  slug: string | null;
+  name: string;
+  designation: string;
+  department: string | null;
+  photo: string | null;
+  bio: string | null;
+  linkedin: string | null;
+  display_order: number;
+  created_at: string;
+}
+
+export const getAllPeopleCached = cache(
+  async (): Promise<{ people: PersonRow[]; tableMissing: boolean; error: string | null }> => {
+    try {
+      const adminClient = createAdminClient();
+      const { data, error } = await adminClient
+        .from('people')
+        .select('*')
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        logQueryError('all people', error);
+        const missing =
+          error.code === '42P01' ||
+          error.code === 'PGRST205' ||
+          /relation .*people.* does not exist|could not find the table/i.test(error.message || '');
+        return { people: [], tableMissing: missing, error: error.message };
+      }
+      return { people: (data || []) as PersonRow[], tableMissing: false, error: null };
+    } catch (err: any) {
+      logQueryError('all people', err);
+      return { people: [], tableMissing: false, error: err?.message || 'Unknown error' };
+    }
+  }
+);

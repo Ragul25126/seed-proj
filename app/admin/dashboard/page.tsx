@@ -55,7 +55,7 @@ export default async function AdminDashboardOverviewPage() {
         <h3 className="text-gold font-sans text-sm font-semibold tracking-widest uppercase mb-4">
           Quick Actions
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Link
             href="/admin/dashboard/projects/new"
             className="bg-gold hover:bg-[#b0934c] text-black text-xs font-semibold uppercase tracking-widest py-3 px-4 rounded-sm transition-all duration-300 text-center"
@@ -67,6 +67,12 @@ export default async function AdminDashboardOverviewPage() {
             className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold uppercase tracking-widest py-3 px-4 rounded-sm transition-all duration-300 text-center"
           >
             Manage Projects
+          </Link>
+          <Link
+            href="/admin/dashboard/people"
+            className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-semibold uppercase tracking-widest py-3 px-4 rounded-sm transition-all duration-300 text-center"
+          >
+            Manage People
           </Link>
           <Link
             href="/admin/dashboard/inquiries"

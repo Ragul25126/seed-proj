@@ -1157,3 +1157,285 @@ export async function uploadVacancyPosterAction(formData: FormData) {
 }
 
 
+// ─── 6. People Actions ───────────────────────────────────────────────────────
+
+function revalidatePeopleRoutes() {
+  revalidatePath('/people');
+  revalidatePath('/people', 'page');
+  revalidatePath('/admin/dashboard/people');
+  revalidatePath('/admin/dashboard');
+  revalidateTag('people');
+}
+
+export interface PersonInput {
+  name: string;
+  designation: string;
+  department?: string;
+  photo?: string;
+  bio?: string;
+  linkedin?: string;
+  display_order?: number;
+}
+
+// Hostname allowed by next.config.mjs images.remotePatterns (uploaded photos live here).
+const PEOPLE_REMOTE_IMAGE_HOST = 'apvkdnofstyyidcmuczb.supabase.co';
+
+function slugifyName(name: string) {
+  return name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 60) || 'person';
+}
+
+function validatePersonInput(input: PersonInput): { error?: string; payload?: Record<string, any> } {
+  const name = input.name?.trim();
+  const designation = input.designation?.trim();
+  if (!name) return { error: 'Full name is required' };
+  if (!designation) return { error: 'Designation is required' };
+
+  const photo = input.photo?.trim() || '';
+  if (photo) {
+    if (photo.startsWith('/')) {
+      if (photo.startsWith('//')) return { error: 'Photo path must be a site path like /images/... or an uploaded image URL' };
+    } else {
+      let url: URL;
+      try {
+        url = new URL(photo);
+      } catch {
+        return { error: 'Photo must be a site path (e.g. /images/name.png) or an uploaded image URL' };
+      }
+      if (url.protocol !== 'https:' || url.hostname !== PEOPLE_REMOTE_IMAGE_HOST || !url.pathname.startsWith('/storage/v1/object/')) {
+        return { error: 'External photo URLs are not supported. Upload the image, or use a site path like /images/name.png' };
+      }
+    }
+  }
+
+  const linkedin = input.linkedin?.trim() || '';
+  if (linkedin) {
+    try {
+      const url = new URL(linkedin);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('bad protocol');
+    } catch {
+      return { error: 'LinkedIn must be a full URL, e.g. https://www.linkedin.com/in/username/' };
+    }
+  }
+
+  return {
+    payload: {
+      name,
+      designation,
+      department: input.department?.trim() || null,
+      photo: photo || null,
+      bio: input.bio?.trim() || null,
+      linkedin: linkedin || null,
+    },
+  };
+}
+
+/**
+ * Move `personId` to 1-based position `desired` and renumber everyone 1..n,
+ * so display_order stays contiguous and matches the public grid order.
+ */
+async function placePersonAt(
+  adminClient: ReturnType<typeof createAdminClient>,
+  personId: string,
+  desired: number | undefined
+) {
+  const { data: rows, error } = (await retrySupabase(async () =>
+    adminClient
+      .from('people')
+      .select('id, display_order')
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: true })
+  )) as any;
+  if (error || !rows) return;
+
+  const ids: string[] = (rows as any[]).map((r) => r.id).filter((id: string) => id !== personId);
+  const target = Number.isFinite(desired) && (desired as number) > 0
+    ? Math.min(Math.floor(desired as number), ids.length + 1)
+    : ids.length + 1;
+  ids.splice(target - 1, 0, personId);
+  await applyPeopleOrder(adminClient, ids, rows as any[]);
+}
+
+async function applyPeopleOrder(
+  adminClient: ReturnType<typeof createAdminClient>,
+  orderedIds: string[],
+  currentRows: { id: string; display_order: number }[]
+) {
+  const current = new Map(currentRows.map((r) => [r.id, r.display_order]));
+  const updates = orderedIds
+    .map((id, idx) => ({ id, order: idx + 1 }))
+    .filter(({ id, order }) => current.get(id) !== order)
+    .map(({ id, order }) =>
+      retrySupabase(async () =>
+        adminClient.from('people').update({ display_order: order }).eq('id', id)
+      )
+    );
+  const results = (await Promise.all(updates)) as any[];
+  const failed = results.find((r) => r?.error);
+  if (failed) throw new Error(failed.error.message);
+}
+
+export async function createPersonAction(input: PersonInput): Promise<{ success?: boolean; error?: string; personId?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  const { error: validationError, payload } = validatePersonInput(input);
+  if (validationError || !payload) return { error: validationError };
+
+  const slug = `${slugifyName(payload.name)}-${Date.now().toString(36)}`;
+  const { data, error } = (await retrySupabase(async () =>
+    adminClient
+      .from('people')
+      .insert({ ...payload, slug, display_order: 999999 })
+      .select('id')
+      .single()
+  )) as any;
+
+  if (error) return { error: error.message };
+
+  try {
+    await placePersonAt(adminClient, data.id, input.display_order);
+  } catch (err: any) {
+    revalidatePeopleRoutes();
+    return { success: true, personId: data.id, error: `Saved, but reordering failed: ${err.message}` };
+  }
+
+  revalidatePeopleRoutes();
+  return { success: true, personId: data.id };
+}
+
+export async function updatePersonAction(personId: string, input: PersonInput): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  if (!IS_UUID_REGEX.test(personId)) return { error: 'Invalid person id' };
+
+  const { error: validationError, payload } = validatePersonInput(input);
+  if (validationError || !payload) return { error: validationError };
+
+  const { error } = (await retrySupabase(async () =>
+    adminClient
+      .from('people')
+      .update({ ...payload, updated_at: new Date().toISOString() })
+      .eq('id', personId)
+  )) as any;
+
+  if (error) return { error: error.message };
+
+  try {
+    await placePersonAt(adminClient, personId, input.display_order);
+  } catch (err: any) {
+    revalidatePeopleRoutes();
+    return { error: `Saved, but reordering failed: ${err.message}` };
+  }
+
+  revalidatePeopleRoutes();
+  return { success: true };
+}
+
+export async function deletePersonAction(personId: string): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  if (!IS_UUID_REGEX.test(personId)) return { error: 'Invalid person id' };
+
+  const { error } = (await retrySupabase(async () =>
+    adminClient.from('people').delete().eq('id', personId)
+  )) as any;
+
+  if (error) return { error: error.message };
+
+  // Close the gap so positions stay 1..n.
+  const { data: rows } = (await retrySupabase(async () =>
+    adminClient
+      .from('people')
+      .select('id, display_order')
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: true })
+  )) as any;
+  if (rows) {
+    try {
+      await applyPeopleOrder(adminClient, (rows as any[]).map((r) => r.id), rows as any[]);
+    } catch (_) { /* order gaps are harmless; sort still works */ }
+  }
+
+  revalidatePeopleRoutes();
+  return { success: true };
+}
+
+/** Persist a full ordering (array of person ids, first = position 1). */
+export async function reorderPeopleAction(orderedIds: string[]): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  if (!Array.isArray(orderedIds) || orderedIds.some((id) => !IS_UUID_REGEX.test(id))) {
+    return { error: 'Invalid order payload' };
+  }
+
+  const { data: rows, error } = (await retrySupabase(async () =>
+    adminClient.from('people').select('id, display_order')
+  )) as any;
+  if (error) return { error: error.message };
+
+  const known = new Set((rows as any[]).map((r) => r.id));
+  if (orderedIds.length !== known.size || orderedIds.some((id) => !known.has(id))) {
+    return { error: 'The people list changed in another session. Reload the page and try again.' };
+  }
+
+  try {
+    await applyPeopleOrder(adminClient, orderedIds, rows as any[]);
+  } catch (err: any) {
+    return { error: err.message };
+  }
+
+  revalidatePeopleRoutes();
+  return { success: true };
+}
+
+export async function uploadPersonPhotoAction(formData: FormData) {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  const file = formData.get('file') as File;
+  if (!file) return { error: 'No image file provided' };
+  if (!file.type.startsWith('image/')) {
+    return { error: 'Uploaded file must be a valid image (PNG, JPG, WEBP)' };
+  }
+
+  const ext = (file.name.split('.').pop() || 'png').replace(/[^\w]/g, '').substring(0, 5) || 'png';
+  const safeName = file.name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^\w-]/g, '_')
+    .substring(0, 50);
+  const storagePath = `people/${Date.now()}_${safeName}.${ext}`;
+
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(await file.arrayBuffer());
+  } catch (err: any) {
+    return { error: `Failed to read image file: ${err.message}` };
+  }
+
+  const { error: uploadError } = (await retrySupabase(async () =>
+    adminClient.storage
+      .from('project-images')
+      .upload(storagePath, buffer, { contentType: file.type, upsert: true })
+  )) as any;
+
+  if (uploadError) return { error: `Storage upload failed: ${uploadError.message}` };
+
+  let imageUrl: string;
+  try {
+    imageUrl = await getImageUrl(adminClient, storagePath);
+  } catch (urlErr: any) {
+    try { await adminClient.storage.from('project-images').remove([storagePath]); } catch (_) {}
+    return { error: `Failed to get image URL: ${urlErr.message}` };
+  }
+
+  return { success: true, imageUrl };
+}
