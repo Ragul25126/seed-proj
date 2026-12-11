@@ -16,7 +16,7 @@ const slides = [
     eyebrow: 'MEP · SUSTAINABILITY · BIM · COMMISSIONING',
     title: <><span>Engineering</span><span>high-<span className="word-performance">pe<span className="kern-rf">r</span>fo<span className="kern-rm">r</span>mance</span></span><span>buildings</span></>,
     desc: <>Engineering integrated building systems for a vibrant mixed-use <span className="word-performance-body">wate<span className="rf-fix-slide2">r</span>front</span> destination, delivering operational efficiency, sustainability and long-term building <span className="word-performance-body">pe<span className="rf-fix-slide2">r</span>formance</span>.</>,
-    image: '/projects/portside-square.webp',
+    image: '/image copy 8.png',
     projectInfo: 'Portside Square — Dubai, UAE',
   },
   {
@@ -30,7 +30,7 @@ const slides = [
     eyebrow: 'MEP · SUSTAINABILITY · BIM · COMMISSIONING',
     title: <><span>Engineering</span><span>high-<span className="word-performance">pe<span className="kern-rf">r</span>fo<span className="kern-rm">r</span>mance</span></span><span>buildings</span></>,
     desc: <>Delivering intelligent engineering solutions for a luxu<span className="ry-fix-body">r</span>y hospitality destination, where guest comfort, operational excellence and sustainability are seamlessly integrated (The Meriva Collection).</>,
-    image: '/projects/meriva-collection.webp',
+    image: '/image copy 9.png',
     projectInfo: 'The Meriva Collection — Dubai, UAE',
   },
   {

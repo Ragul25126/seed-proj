@@ -3,9 +3,9 @@ import { PeopleClient } from '@/components/people/PeopleClient';
 import { getAllPeopleCached } from '@/lib/supabase/cached-queries';
 import { peopleData, type PersonMember } from '@/src/data/people';
 
-// Always read the latest CMS data so edits in /admin/dashboard/people show immediately.
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+// Served as cached HTML (fast TTFB) and regenerated in the background at most every 60s.
+// CMS edits call revalidatePath('/people'), so changes still appear immediately.
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'People',

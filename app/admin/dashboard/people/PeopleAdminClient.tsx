@@ -43,6 +43,20 @@ const inputClass =
   'w-full bg-[#070b13] border border-white/10 text-white text-sm rounded-sm px-3.5 py-2 focus:outline-none focus:border-gold';
 const labelClass = 'block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1';
 
+/**
+ * A server action resolves to `undefined` when the request never reached it
+ * (expired session redirected by middleware, or a stale page after a deploy /
+ * dev-server restart). Turn that into a readable error instead of a crash.
+ */
+function ensureResponse<T>(res: T | undefined): T {
+  if (res === undefined || res === null) {
+    throw new Error(
+      'The server did not return a result. Your session may have expired or the site was just updated — reload the page (and sign in again if asked), then retry.'
+    );
+  }
+  return res;
+}
+
 function renumber(list: Person[]): Person[] {
   return list.map((p, idx) => ({ ...p, display_order: idx + 1 }));
 }
@@ -132,7 +146,7 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
       try {
         const uploadForm = new FormData();
         uploadForm.append('file', photoFile);
-        const uploadRes = await uploadPersonPhotoAction(uploadForm);
+        const uploadRes = ensureResponse(await uploadPersonPhotoAction(uploadForm));
         if (uploadRes.error || !uploadRes.imageUrl) {
           setErrorMsg(`Photo upload failed: ${uploadRes.error || 'no URL returned'}`);
           setIsLoading(false);
@@ -153,7 +167,7 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
 
     try {
       if (editingPerson) {
-        const res = await updatePersonAction(editingPerson.id, payload);
+        const res = ensureResponse(await updatePersonAction(editingPerson.id, payload));
         if (res.error) {
           setErrorMsg(res.error);
           return;
@@ -174,7 +188,7 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
         });
         setSuccessMsg(`${payload.name.trim()} updated. Changes are live on /people.`);
       } else {
-        const res = await createPersonAction(payload);
+        const res = ensureResponse(await createPersonAction(payload));
         if (!res.success || !res.personId) {
           setErrorMsg(res.error || 'Failed to create person');
           return;
@@ -216,7 +230,7 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
     setPeople(prev => renumber(prev.filter(item => item.id !== p.id)));
 
     try {
-      const res = await deletePersonAction(p.id);
+      const res = ensureResponse(await deletePersonAction(p.id));
       if (res.error) {
         setPeople(previous);
         alert(`Delete failed: ${res.error}`);
@@ -241,7 +255,7 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
     setIsReordering(true);
 
     try {
-      const res = await reorderPeopleAction(renumbered.map(p => p.id));
+      const res = ensureResponse(await reorderPeopleAction(renumbered.map(p => p.id)));
       if (res.error) {
         setPeople(previous);
         alert(`Reorder failed: ${res.error}`);

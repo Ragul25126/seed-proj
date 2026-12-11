@@ -2,6 +2,13 @@
 const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  experimental: {
+    serverActions: {
+      // Portrait/poster uploads go through server actions (default cap is 1 MB).
+      // Keep below Vercel's 4.5 MB request body limit.
+      bodySizeLimit: '4mb',
+    },
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 2592000,

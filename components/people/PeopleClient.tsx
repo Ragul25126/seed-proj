@@ -2,8 +2,15 @@
 
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
-import { Reveal, Stagger, StaggerItem } from '@/components/ui/Reveal';
-import { peopleData, type PersonMember } from '@/src/data/people';
+import { Stagger, StaggerItem } from '@/components/ui/Reveal';
+import type { PersonMember } from '@/src/data/people';
+
+/** Portraits in the first desktop row: preloaded, eager, high fetch priority (LCP). */
+const PRIORITY_COUNT = 4;
+/** Cards from here on skip layout/paint work until scrolled near (first two rows render normally). */
+const DEFER_RENDER_FROM = 8;
+const PORTRAIT_SIZES =
+  '(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw';
 
 /**
  * LinkedIn mark matching the About page's Engineering Leadership section.
@@ -19,7 +26,7 @@ function LinkedInIcon({ className = 'w-5 h-5' }: { className?: string }) {
 /**
  * Interactive BSBG-inspired portrait grid and profile detail modal for `/people`.
  */
-export function PeopleClient({ people = peopleData }: { people?: PersonMember[] }) {
+export function PeopleClient({ people }: { people: PersonMember[] }) {
   const [selectedPerson, setSelectedPerson] = useState<PersonMember | null>(null);
 
   useEffect(() => {
@@ -41,8 +48,9 @@ export function PeopleClient({ people = peopleData }: { people?: PersonMember[] 
     };
   }, [selectedPerson]);
 
-  const renderPersonCard = (person: PersonMember) => (
-    <StaggerItem key={person.id}>
+  const renderPersonCard = (person: PersonMember, index: number) => {
+    const isPriority = index < PRIORITY_COUNT;
+    const card = (
       <button
         type="button"
         onClick={() => setSelectedPerson(person)}
@@ -53,7 +61,11 @@ export function PeopleClient({ people = peopleData }: { people?: PersonMember[] 
             src={person.photo}
             alt={person.name}
             fill
-            sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            sizes={PORTRAIT_SIZES}
+            priority={isPriority}
+            fetchPriority={isPriority ? 'high' : 'auto'}
+            loading={isPriority ? undefined : 'lazy'}
+            decoding="async"
             className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-500 ease-out"
           />
         </div>
@@ -64,8 +76,27 @@ export function PeopleClient({ people = peopleData }: { people?: PersonMember[] 
           {person.designation}
         </p>
       </button>
-    </StaggerItem>
-  );
+    );
+
+    // First row renders visible in the server HTML (no opacity-0 entrance state),
+    // so the LCP portrait can paint before JavaScript hydrates.
+    if (isPriority) {
+      return <div key={person.id}>{card}</div>;
+    }
+
+    return (
+      <StaggerItem
+        key={person.id}
+        className={
+          index >= DEFER_RENDER_FROM
+            ? '[content-visibility:auto] [contain-intrinsic-size:auto_520px]'
+            : undefined
+        }
+      >
+        {card}
+      </StaggerItem>
+    );
+  };
 
   return (
     <div className="bg-[#0b0f19] min-h-screen text-slate-300 font-sans selection:bg-gold selection:text-[#0b0f19]">
@@ -73,7 +104,8 @@ export function PeopleClient({ people = peopleData }: { people?: PersonMember[] 
       <section className="relative bg-[#0b0f19] text-white pt-28 pb-4 border-b border-white/5 overflow-hidden">
         <div className="absolute inset-0 grid-bg opacity-20" />
         <div className="relative container mx-auto px-6 lg:px-12">
-          <Reveal>
+          {/* Rendered visible on first paint (was a fade-in Reveal) so FCP/LCP don't wait for hydration. */}
+          <div>
             <span className="text-gold text-[10px] font-semibold tracking-[0.3em] uppercase mb-4 block">
               Our People
             </span>
@@ -83,7 +115,7 @@ export function PeopleClient({ people = peopleData }: { people?: PersonMember[] 
             <p className="text-base md:text-xl font-sans font-light text-slate-400 leading-relaxed max-w-2xl">
               The directors, engineers and technical specialists shaping complex building systems across our regional studios.
             </p>
-          </Reveal>
+          </div>
         </div>
       </section>
 
