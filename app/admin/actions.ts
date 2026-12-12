@@ -1439,3 +1439,395 @@ export async function uploadPersonPhotoAction(formData: FormData) {
 
   return { success: true, imageUrl };
 }
+
+// ─── 7. Media Actions (/blog: In the Media, Industry Recognition, Award groups) ─
+
+type MediaSectionKey = 'media' | 'recognition';
+
+export interface MediaItemInput {
+  section: MediaSectionKey;
+  title: string;
+  slug?: string;
+  category?: string;
+  summary: string;
+  excerpt?: string;
+  content?: string;
+  published_on: string;
+  images: string[];
+  display_order?: number;
+}
+
+export interface AwardGroupInput {
+  organization: string;
+  entries: { category: string; details: string }[];
+  display_order?: number;
+}
+
+function revalidateMediaRoutes() {
+  revalidatePath('/blog');
+  revalidatePath('/blog', 'page');
+  revalidatePath('/blog/[slug]', 'page');
+  revalidatePath('/admin/dashboard/media');
+  revalidateTag('media');
+}
+
+/** Same rule as people photos: a site path (/...) or an image uploaded to our Supabase storage. */
+function validateSiteImagePath(path: string): string | null {
+  if (path.startsWith('/')) {
+    return path.startsWith('//') ? 'Image paths must look like /images/name.png or be an uploaded image URL' : null;
+  }
+  let url: URL;
+  try {
+    url = new URL(path);
+  } catch {
+    return 'Images must be a site path (e.g. /blog/photo.png) or an uploaded image URL';
+  }
+  if (url.protocol !== 'https:' || url.hostname !== PEOPLE_REMOTE_IMAGE_HOST || !url.pathname.startsWith('/storage/v1/object/')) {
+    return 'External image URLs are not supported. Upload the image, or use a site path like /blog/photo.png';
+  }
+  return null;
+}
+
+function slugify(text: string) {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 80);
+}
+
+function validateMediaItemInput(input: MediaItemInput): { error?: string; payload?: Record<string, any> } {
+  if (input.section !== 'media' && input.section !== 'recognition') return { error: 'Invalid section' };
+  const title = input.title?.trim();
+  if (!title) return { error: 'Title is required' };
+  const summary = input.summary?.replace(/\r\n?/g, '\n').trim();
+  if (!summary) return { error: 'Card summary is required' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.published_on || '') || Number.isNaN(Date.parse(input.published_on))) {
+    return { error: 'A valid date is required' };
+  }
+
+  const slug = slugify(input.slug?.trim() || title);
+  if (!slug) return { error: 'Slug must contain letters or numbers' };
+
+  const images = (Array.isArray(input.images) ? input.images : []).map((s) => String(s || '').trim()).filter(Boolean);
+  if (images.length === 0) return { error: 'At least one image is required (the first image is the card cover)' };
+  for (const img of images) {
+    const err = validateSiteImagePath(img);
+    if (err) return { error: `${err} (${img.substring(0, 80)})` };
+  }
+
+  return {
+    payload: {
+      section: input.section,
+      title,
+      slug,
+      category: input.category?.trim() || (input.section === 'recognition' ? 'Awards & Recognition' : 'Media Coverage'),
+      summary,
+      excerpt: input.excerpt?.replace(/\r\n?/g, '\n').trim() || null,
+      content: input.content?.replace(/\r\n?/g, '\n').trim() || '',
+      published_on: input.published_on,
+      images,
+    },
+  };
+}
+
+function validateAwardGroupInput(input: AwardGroupInput): { error?: string; payload?: Record<string, any> } {
+  const organization = input.organization?.trim();
+  if (!organization) return { error: 'Award event / organisation name is required' };
+  const entries = (Array.isArray(input.entries) ? input.entries : [])
+    .map((e) => ({ category: String(e?.category || '').trim(), details: String(e?.details || '').trim() }))
+    .filter((e) => e.category || e.details);
+  if (entries.length === 0) return { error: 'Add at least one award entry' };
+  return { payload: { organization, entries } };
+}
+
+/** Ordered ids of a table (optionally one media section), current order first. */
+async function fetchOrderedRows(
+  adminClient: ReturnType<typeof createAdminClient>,
+  table: 'media_items' | 'award_groups',
+  section?: MediaSectionKey
+) {
+  const { data, error } = (await retrySupabase(async () => {
+    let query = adminClient.from(table).select('id, display_order');
+    if (section) query = query.eq('section', section);
+    return query.order('display_order', { ascending: true }).order('created_at', { ascending: true });
+  })) as any;
+  if (error) throw new Error(error.message);
+  return (data || []) as { id: string; display_order: number }[];
+}
+
+async function applyTableOrder(
+  adminClient: ReturnType<typeof createAdminClient>,
+  table: 'media_items' | 'award_groups',
+  orderedIds: string[],
+  currentRows: { id: string; display_order: number }[]
+) {
+  const current = new Map(currentRows.map((r) => [r.id, r.display_order]));
+  const results = (await Promise.all(
+    orderedIds
+      .map((id, idx) => ({ id, order: idx + 1 }))
+      .filter(({ id, order }) => current.get(id) !== order)
+      .map(({ id, order }) =>
+        retrySupabase(async () => adminClient.from(table).update({ display_order: order }).eq('id', id))
+      )
+  )) as any[];
+  const failed = results.find((r) => r?.error);
+  if (failed) throw new Error(failed.error.message);
+}
+
+/** Move `id` to 1-based position `desired` within its list and renumber 1..n. */
+async function placeTableRowAt(
+  adminClient: ReturnType<typeof createAdminClient>,
+  table: 'media_items' | 'award_groups',
+  id: string,
+  desired: number | undefined,
+  section?: MediaSectionKey
+) {
+  const rows = await fetchOrderedRows(adminClient, table, section);
+  const ids = rows.map((r) => r.id).filter((rid) => rid !== id);
+  const target =
+    Number.isFinite(desired) && (desired as number) > 0
+      ? Math.min(Math.floor(desired as number), ids.length + 1)
+      : ids.length + 1;
+  ids.splice(target - 1, 0, id);
+  await applyTableOrder(adminClient, table, ids, rows);
+}
+
+async function slugTaken(adminClient: ReturnType<typeof createAdminClient>, slug: string, exceptId?: string) {
+  const { data } = (await retrySupabase(async () =>
+    adminClient.from('media_items').select('id').eq('slug', slug).maybeSingle()
+  )) as any;
+  return !!data && data.id !== exceptId;
+}
+
+export async function createMediaItemAction(input: MediaItemInput): Promise<{ success?: boolean; error?: string; id?: string; slug?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  const { error: validationError, payload } = validateMediaItemInput(input);
+  if (validationError || !payload) return { error: validationError };
+  if (await slugTaken(adminClient, payload.slug)) {
+    return { error: `The slug "${payload.slug}" is already used by another item. Choose a different slug.` };
+  }
+
+  const { data, error } = (await retrySupabase(async () =>
+    adminClient.from('media_items').insert({ ...payload, display_order: 999999 }).select('id').single()
+  )) as any;
+  if (error) return { error: error.message };
+
+  try {
+    await placeTableRowAt(adminClient, 'media_items', data.id, input.display_order, payload.section);
+  } catch (err: any) {
+    revalidateMediaRoutes();
+    return { success: true, id: data.id, slug: payload.slug, error: `Saved, but reordering failed: ${err.message}` };
+  }
+
+  revalidateMediaRoutes();
+  return { success: true, id: data.id, slug: payload.slug };
+}
+
+export async function updateMediaItemAction(id: string, input: MediaItemInput): Promise<{ success?: boolean; error?: string; slug?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+  if (!IS_UUID_REGEX.test(id)) return { error: 'Invalid item id' };
+
+  const { error: validationError, payload } = validateMediaItemInput(input);
+  if (validationError || !payload) return { error: validationError };
+  if (await slugTaken(adminClient, payload.slug, id)) {
+    return { error: `The slug "${payload.slug}" is already used by another item. Choose a different slug.` };
+  }
+
+  const { error } = (await retrySupabase(async () =>
+    adminClient.from('media_items').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', id)
+  )) as any;
+  if (error) return { error: error.message };
+
+  try {
+    await placeTableRowAt(adminClient, 'media_items', id, input.display_order, payload.section);
+  } catch (err: any) {
+    revalidateMediaRoutes();
+    return { error: `Saved, but reordering failed: ${err.message}` };
+  }
+
+  revalidateMediaRoutes();
+  return { success: true, slug: payload.slug };
+}
+
+export async function deleteMediaItemAction(id: string): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+  if (!IS_UUID_REGEX.test(id)) return { error: 'Invalid item id' };
+
+  const { data: row } = (await retrySupabase(async () =>
+    adminClient.from('media_items').select('section').eq('id', id).maybeSingle()
+  )) as any;
+
+  const { error } = (await retrySupabase(async () =>
+    adminClient.from('media_items').delete().eq('id', id)
+  )) as any;
+  if (error) return { error: error.message };
+
+  if (row?.section) {
+    try {
+      const rows = await fetchOrderedRows(adminClient, 'media_items', row.section);
+      await applyTableOrder(adminClient, 'media_items', rows.map((r) => r.id), rows);
+    } catch (_) { /* gaps in display_order are harmless */ }
+  }
+
+  revalidateMediaRoutes();
+  return { success: true };
+}
+
+export async function reorderMediaItemsAction(section: MediaSectionKey, orderedIds: string[]): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+  if ((section !== 'media' && section !== 'recognition') || !Array.isArray(orderedIds) || orderedIds.some((id) => !IS_UUID_REGEX.test(id))) {
+    return { error: 'Invalid order payload' };
+  }
+
+  try {
+    const rows = await fetchOrderedRows(adminClient, 'media_items', section);
+    const known = new Set(rows.map((r) => r.id));
+    if (orderedIds.length !== known.size || orderedIds.some((id) => !known.has(id))) {
+      return { error: 'This list changed in another session. Reload the page and try again.' };
+    }
+    await applyTableOrder(adminClient, 'media_items', orderedIds, rows);
+  } catch (err: any) {
+    return { error: err.message };
+  }
+
+  revalidateMediaRoutes();
+  return { success: true };
+}
+
+export async function createAwardGroupAction(input: AwardGroupInput): Promise<{ success?: boolean; error?: string; id?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  const { error: validationError, payload } = validateAwardGroupInput(input);
+  if (validationError || !payload) return { error: validationError };
+
+  const { data, error } = (await retrySupabase(async () =>
+    adminClient.from('award_groups').insert({ ...payload, display_order: 999999 }).select('id').single()
+  )) as any;
+  if (error) return { error: error.message };
+
+  try {
+    await placeTableRowAt(adminClient, 'award_groups', data.id, input.display_order);
+  } catch (err: any) {
+    revalidateMediaRoutes();
+    return { success: true, id: data.id, error: `Saved, but reordering failed: ${err.message}` };
+  }
+
+  revalidateMediaRoutes();
+  return { success: true, id: data.id };
+}
+
+export async function updateAwardGroupAction(id: string, input: AwardGroupInput): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+  if (!IS_UUID_REGEX.test(id)) return { error: 'Invalid award group id' };
+
+  const { error: validationError, payload } = validateAwardGroupInput(input);
+  if (validationError || !payload) return { error: validationError };
+
+  const { error } = (await retrySupabase(async () =>
+    adminClient.from('award_groups').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', id)
+  )) as any;
+  if (error) return { error: error.message };
+
+  try {
+    await placeTableRowAt(adminClient, 'award_groups', id, input.display_order);
+  } catch (err: any) {
+    revalidateMediaRoutes();
+    return { error: `Saved, but reordering failed: ${err.message}` };
+  }
+
+  revalidateMediaRoutes();
+  return { success: true };
+}
+
+export async function deleteAwardGroupAction(id: string): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+  if (!IS_UUID_REGEX.test(id)) return { error: 'Invalid award group id' };
+
+  const { error } = (await retrySupabase(async () =>
+    adminClient.from('award_groups').delete().eq('id', id)
+  )) as any;
+  if (error) return { error: error.message };
+
+  try {
+    const rows = await fetchOrderedRows(adminClient, 'award_groups');
+    await applyTableOrder(adminClient, 'award_groups', rows.map((r) => r.id), rows);
+  } catch (_) { /* gaps in display_order are harmless */ }
+
+  revalidateMediaRoutes();
+  return { success: true };
+}
+
+export async function reorderAwardGroupsAction(orderedIds: string[]): Promise<{ success?: boolean; error?: string }> {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+  if (!Array.isArray(orderedIds) || orderedIds.some((id) => !IS_UUID_REGEX.test(id))) {
+    return { error: 'Invalid order payload' };
+  }
+
+  try {
+    const rows = await fetchOrderedRows(adminClient, 'award_groups');
+    const known = new Set(rows.map((r) => r.id));
+    if (orderedIds.length !== known.size || orderedIds.some((id) => !known.has(id))) {
+      return { error: 'This list changed in another session. Reload the page and try again.' };
+    }
+    await applyTableOrder(adminClient, 'award_groups', orderedIds, rows);
+  } catch (err: any) {
+    return { error: err.message };
+  }
+
+  revalidateMediaRoutes();
+  return { success: true };
+}
+
+export async function uploadMediaImageAction(formData: FormData) {
+  await verifyAdmin();
+  const adminClient = createAdminClient();
+
+  const file = formData.get('file') as File;
+  if (!file) return { error: 'No image file provided' };
+  if (!file.type.startsWith('image/')) {
+    return { error: 'Uploaded file must be a valid image (PNG, JPG, WEBP)' };
+  }
+
+  const ext = (file.name.split('.').pop() || 'png').replace(/[^\w]/g, '').substring(0, 5) || 'png';
+  const safeName = file.name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^\w-]/g, '_')
+    .substring(0, 50);
+  const storagePath = `media/${Date.now()}_${safeName}.${ext}`;
+
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(await file.arrayBuffer());
+  } catch (err: any) {
+    return { error: `Failed to read image file: ${err.message}` };
+  }
+
+  const { error: uploadError } = (await retrySupabase(async () =>
+    adminClient.storage
+      .from('project-images')
+      .upload(storagePath, buffer, { contentType: file.type, upsert: true })
+  )) as any;
+  if (uploadError) return { error: `Storage upload failed: ${uploadError.message}` };
+
+  let imageUrl: string;
+  try {
+    imageUrl = await getImageUrl(adminClient, storagePath);
+  } catch (urlErr: any) {
+    try { await adminClient.storage.from('project-images').remove([storagePath]); } catch (_) {}
+    return { error: `Failed to get image URL: ${urlErr.message}` };
+  }
+
+  return { success: true, imageUrl };
+}

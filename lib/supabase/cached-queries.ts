@@ -299,3 +299,77 @@ export const getAllPeopleCached = cache(
     }
   }
 );
+
+// 10. Media page content (/blog + /blog/[slug] + admin Media module)
+// Each part falls back to the static data in lib/media.ts if its table is missing/unreachable.
+export interface MediaContentResult {
+  items: import('../media').MediaItem[];
+  awardGroups: import('../media').AwardGroup[];
+  itemsFromDb: boolean;
+  groupsFromDb: boolean;
+  tablesMissing: boolean;
+  error: string | null;
+}
+
+function isMissingTableError(error: any) {
+  return (
+    error?.code === '42P01' ||
+    error?.code === 'PGRST205' ||
+    /relation .* does not exist|could not find the table/i.test(error?.message || '')
+  );
+}
+
+export const getMediaContentCached = cache(async (): Promise<MediaContentResult> => {
+  const {
+    fallbackMediaItems,
+    fallbackAwardGroups,
+    normaliseMediaRow,
+    normaliseAwardGroupRow,
+  } = await import('../media');
+
+  let items = fallbackMediaItems;
+  let awardGroups = fallbackAwardGroups;
+  let itemsFromDb = false;
+  let groupsFromDb = false;
+  let tablesMissing = false;
+  let error: string | null = null;
+
+  try {
+    const adminClient = createAdminClient();
+    const [itemsRes, groupsRes] = await Promise.all([
+      adminClient
+        .from('media_items')
+        .select('*')
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+      adminClient
+        .from('award_groups')
+        .select('*')
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+    ]);
+
+    if (itemsRes.error) {
+      logQueryError('media items', itemsRes.error);
+      tablesMissing = tablesMissing || isMissingTableError(itemsRes.error);
+      error = itemsRes.error.message;
+    } else {
+      items = (itemsRes.data || []).map(normaliseMediaRow);
+      itemsFromDb = true;
+    }
+
+    if (groupsRes.error) {
+      logQueryError('award groups', groupsRes.error);
+      tablesMissing = tablesMissing || isMissingTableError(groupsRes.error);
+      error = error || groupsRes.error.message;
+    } else {
+      awardGroups = (groupsRes.data || []).map(normaliseAwardGroupRow);
+      groupsFromDb = true;
+    }
+  } catch (err: any) {
+    logQueryError('media content', err);
+    error = err?.message || 'Unknown error';
+  }
+
+  return { items, awardGroups, itemsFromDb, groupsFromDb, tablesMissing, error };
+});

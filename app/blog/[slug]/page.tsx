@@ -4,8 +4,29 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { BlogBackButton } from '@/components/blog/BlogBackButton';
 import { BlogImageSlider } from '@/components/blog/BlogImageSlider';
-import { fallbackPosts } from '@/lib/blog';
+import { fallbackPosts, type BlogPostItem } from '@/lib/blog';
+import { toBlogPost } from '@/lib/media';
+import { getMediaContentCached } from '@/lib/supabase/cached-queries';
 import { formatPerformanceText } from '@/lib/typography';
+
+// Cached per slug, refreshed at most every 60s; CMS edits revalidate immediately.
+// Slugs added later in the CMS render on first request (dynamicParams defaults to true).
+export const revalidate = 60;
+
+/** All posts from the Media CMS (or the static fallback), existing posts in their original order. */
+async function getAllPosts(): Promise<BlogPostItem[]> {
+  const { items, itemsFromDb } = await getMediaContentCached();
+  if (!itemsFromDb) return fallbackPosts;
+  const legacyOrder = new Map(fallbackPosts.map((p, idx) => [p.slug, idx]));
+  return items
+    .map((item, idx) => ({ post: toBlogPost(item), rank: legacyOrder.get(item.slug) ?? fallbackPosts.length + idx }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ post }) => post);
+}
+
+function escapeHtml(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 function formatDate(iso?: string) {
   if (!iso) return '';
@@ -16,14 +37,16 @@ function formatDate(iso?: string) {
   });
 }
 
-export function generateStaticParams() {
-  return fallbackPosts.map((post) => ({
+export async function generateStaticParams() {
+  const allPosts = await getAllPosts();
+  return allPosts.map((post) => ({
     slug: post.slug,
   }));
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const post = fallbackPosts.find((p) => p.slug === params.slug);
+  const allPosts = await getAllPosts();
+  const post = allPosts.find((p) => p.slug === params.slug);
   if (!post) {
     return {
       title: 'Article Not Found | SEED Engineering',
@@ -44,15 +67,16 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export default function BlogPost({ params }: { params: { slug: string } }) {
-  const post = fallbackPosts.find((p) => p.slug === params.slug);
+export default async function BlogPost({ params }: { params: { slug: string } }) {
+  const allPosts = await getAllPosts();
+  const post = allPosts.find((p) => p.slug === params.slug);
 
   if (!post) {
     notFound();
   }
 
-  const sameCategoryPosts = fallbackPosts.filter((p) => p.slug !== params.slug && p.category?.toLowerCase() === post.category?.toLowerCase());
-  const otherCategoryPosts = fallbackPosts.filter((p) => p.slug !== params.slug && p.category?.toLowerCase() !== post.category?.toLowerCase());
+  const sameCategoryPosts = allPosts.filter((p) => p.slug !== params.slug && p.category?.toLowerCase() === post.category?.toLowerCase());
+  const otherCategoryPosts = allPosts.filter((p) => p.slug !== params.slug && p.category?.toLowerCase() !== post.category?.toLowerCase());
   const relatedPosts = [...sameCategoryPosts, ...otherCategoryPosts].slice(0, 3);
 
   return (
@@ -104,7 +128,7 @@ export default function BlogPost({ params }: { params: { slug: string } }) {
             {post.content ? (
               <div
                 dangerouslySetInnerHTML={{
-                  __html: post.content
+                  __html: escapeHtml(post.content)
                     .replace(/\n\n/g, '<br/><br/>')
                     .replace(/(pe)(r)(formance)/gi, '<span class="word-performance">$1<span class="rf-fix">$2</span>$3</span>'),
                 }}
