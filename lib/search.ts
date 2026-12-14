@@ -165,7 +165,7 @@ export const STATIC_ABOUT: SearchResultItem[] = [
     category: 'About',
     subtitle: 'Sanu Mathew & Executive Leadership',
     description: 'Led by Founder & Managing Director Sanu Mathew alongside regional leaders in Dubai, Singapore, and India bringing 22+ years of engineering mastery.',
-    href: '/about#leadership',
+    href: '/people',
     badge: 'Leadership',
   },
   {

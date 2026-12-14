@@ -281,7 +281,7 @@ export default function HomePage() {
       <section className="pt-24 md:pt-32 pb-[calc(var(--section-gap)/2)] section-gap-bottom bg-[#0b0f19]">
         <div className="container mx-auto px-6 lg:px-12 text-center">
           <Reveal>
-            <span className="text-gold text-[10px] font-semibold tracking-[0.2em] uppercase mb-4 block">Industries</span>
+            <span className="text-gold text-[10px] font-semibold tracking-[0.2em] uppercase mb-4 block">Sectors</span>
             <h2 className="font-sans text-3xl sm:text-4xl font-bold text-white mb-6 leading-[1.15]">Industries we serve</h2>
             <p className="text-slate-400 font-light text-[14px] leading-relaxed max-w-2xl mx-auto mb-16">
               Our engineering expertise spans the full range of complex building typologies — each with distinct regulato<span className="ry-fix-body">r</span>y, <span className="word-performance">pe<span className="rf-fix">r</span>formance</span> and operational demands.
