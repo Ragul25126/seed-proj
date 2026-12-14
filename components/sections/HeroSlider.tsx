@@ -48,7 +48,6 @@ export function HeroSlider() {
   const [loadedImages, setLoadedImages] = useState<Record<number, boolean>>({ 0: true });
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const [pendingTarget, setPendingTarget] = useState<number | null>(null);
-  const [hasRotated, setHasRotated] = useState(false);
 
   const pendingRef = useRef<number | null>(null);
   pendingRef.current = pendingTarget;
@@ -59,9 +58,23 @@ export function HeroSlider() {
   const failedImagesRef = useRef<Record<number, boolean>>({});
   failedImagesRef.current = failedImages;
 
+  // Slide that was showing before `current`. It stays fully opaque underneath
+  // (z-10) while `current` fades in on top (z-20), so the crossfade never dips
+  // to the page background. Derived during render (not in an effect) so there
+  // is never a committed frame where the outgoing slide is already hidden.
+  const [layering, setLayering] = useState<{ current: number; previous: number | null }>({ current: 0, previous: null });
+  if (layering.current !== current) {
+    setLayering({ current, previous: layering.current });
+  }
+  const previous = layering.current === current ? layering.previous : layering.current;
+
+  // Once a slide's image has been mounted it stays mounted, so the outgoing
+  // slide still has its picture while it sits under the incoming one.
+  // (Images are still loaded lazily: current, next after 3.5s, or a clicked slide.)
+  const mountedImagesRef = useRef<Set<number>>(new Set([0]));
+
   // 1. Defer preloading the next upcoming slide to avoid network contention during initial LCP (3.5s)
   useEffect(() => {
-    if (current > 0) setHasRotated(true);
     setReadyToPreload(false);
     const idleTimer = setTimeout(() => {
       setReadyToPreload(true);
@@ -140,80 +153,106 @@ export function HeroSlider() {
 
   return (
     <section id="hero" className="relative h-screen w-full overflow-hidden">
+      {/* 1. Background image stack — every layer stays mounted; only opacity changes. */}
       {slides.map((slide, idx) => {
         const isFailed = failedImages[idx];
         const isNextSlide = idx === (current + 1) % slides.length;
-        const shouldRenderImage =
+        if (
           !isFailed &&
-          (idx === current ||
-            (readyToPreload && isNextSlide) ||
-            idx === pendingTarget);
+          (idx === current || (readyToPreload && isNextSlide) || idx === pendingTarget)
+        ) {
+          mountedImagesRef.current.add(idx);
+        }
+        const shouldRenderImage = !isFailed && mountedImagesRef.current.has(idx);
+
+        const layerState =
+          idx === current
+            ? 'opacity-100 z-20'
+            : idx === previous
+              ? 'opacity-100 z-10'
+              : 'opacity-0 z-0';
 
         return (
           <div
             key={idx}
-            className={`absolute inset-0 transition-opacity duration-1000 ${
-              idx === current ? 'opacity-100 z-10' : 'opacity-0 z-0'
-            }`}
+            aria-hidden={idx !== current}
+            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out will-change-[opacity] ${layerState}`}
           >
-            <div className="absolute inset-0">
-              {shouldRenderImage && (
-                <Image
-                  src={slide.image}
-                  alt={slide.projectInfo}
-                  fill
-                  sizes="100vw"
-                  className="object-cover object-center"
-                  priority={idx === 0}
-                  onLoad={() => handleImageLoad(idx)}
-                  onError={() => handleImageError(idx)}
-                />
-              )}
-              <div className="absolute inset-0 bg-[#0b0f19]/30" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f19] via-transparent to-transparent opacity-80" />
-            </div>
-
-            {idx === current && (
-              <div className="relative z-10 h-full flex items-center">
-                <div className="container mx-auto px-6 lg:px-12 pt-24">
-                  <div className="max-w-4xl">
-                    <div className={!hasRotated && idx === 0 ? '' : 'animate-fade-in-up'}>
-                      <h1
-                        className="hero-title text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-[84px] font-sans font-bold text-[#f8fafc] mb-6"
-                        style={{ lineHeight: 1.15 }}
-                      >
-                        {slide.title}
-                      </h1>
-                      <p className="hero-desc text-base sm:text-lg md:text-xl font-sans font-light text-slate-200 max-w-xl mb-10">
-                        {slide.desc}
-                      </p>
-                      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 max-w-xs sm:max-w-none">
-                        <Link prefetch={false} href="/contact" className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 sm:py-4 font-sans text-[11px] font-bold tracking-[0.15em] uppercase transition-colors duration-300 bg-gold text-[#0b0f19] hover:bg-yellow-500 text-center">
-                          REQUEST CONSULTATION
-                        </Link>
-                        <Link prefetch={false} href="/projects" className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 sm:py-4 border border-white/20 text-white font-sans text-[11px] font-bold tracking-[0.15em] uppercase hover:border-white hover:bg-white/5 transition-colors duration-300 text-center">
-                          EXPLORE PROJECTS
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {shouldRenderImage && (
+              <Image
+                src={slide.image}
+                alt={slide.projectInfo}
+                fill
+                sizes="100vw"
+                className="object-cover object-center"
+                priority={idx === 0}
+                onLoad={() => handleImageLoad(idx)}
+                onError={() => handleImageError(idx)}
+              />
             )}
-
-            {/* Project Details Overlay */}
-            {idx === current && (
-              <div className="absolute bottom-6 md:bottom-12 right-6 md:right-12 z-20 text-right transition-opacity duration-1000 delay-300 opacity-100">
-                <span className="text-white text-sm md:text-base font-medium tracking-wide">{slide.projectInfo}</span>
-              </div>
-            )}
-
           </div>
         );
       })}
 
+      {/* 2. Single static readability overlay above the image stack (never doubles during a crossfade). */}
+      <div className="absolute inset-0 z-30 pointer-events-none">
+        <div className="absolute inset-0 bg-[#0b0f19]/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f19] via-transparent to-transparent opacity-80" />
+      </div>
+
+      {/* 3. Static heading + CTAs (mounted once); only the description crossfades. */}
+      <div className="relative z-40 h-full flex items-center">
+        <div className="container mx-auto px-6 lg:px-12 pt-24">
+          <div className="max-w-4xl">
+            <h1
+              className="hero-title text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-[84px] font-sans font-bold text-[#f8fafc] mb-6"
+              style={{ lineHeight: 1.15 }}
+            >
+              {slides[current].title}
+            </h1>
+            {/* All descriptions share one grid cell so they crossfade in place. */}
+            <div className="grid max-w-xl mb-10">
+              {slides.map((slide, idx) => (
+                <p
+                  key={idx}
+                  aria-hidden={idx !== current}
+                  className={`hero-desc [grid-area:1/1] text-base sm:text-lg md:text-xl font-sans font-light text-slate-200 transition-opacity duration-1000 ease-in-out ${
+                    idx === current ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  }`}
+                >
+                  {slide.desc}
+                </p>
+              ))}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 max-w-xs sm:max-w-none">
+              <Link prefetch={false} href="/contact" className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 sm:py-4 font-sans text-[11px] font-bold tracking-[0.15em] uppercase transition-colors duration-300 bg-gold text-[#0b0f19] hover:bg-yellow-500 text-center">
+                REQUEST CONSULTATION
+              </Link>
+              <Link prefetch={false} href="/projects" className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 sm:py-4 border border-white/20 text-white font-sans text-[11px] font-bold tracking-[0.15em] uppercase hover:border-white hover:bg-white/5 transition-colors duration-300 text-center">
+                EXPLORE PROJECTS
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Project Details Overlay — labels stacked in one cell and crossfaded. */}
+      <div className="absolute bottom-6 md:bottom-12 right-6 md:right-12 z-40 text-right grid">
+        {slides.map((slide, idx) => (
+          <span
+            key={idx}
+            aria-hidden={idx !== current}
+            className={`[grid-area:1/1] text-white text-sm md:text-base font-medium tracking-wide transition-opacity duration-1000 ease-in-out ${
+              idx === current ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            {slide.projectInfo}
+          </span>
+        ))}
+      </div>
+
       {/* Carousel indicators */}
-      <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+      <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-40 flex gap-2">
         {slides.map((_, idx) => (
           <button
             key={idx}
