@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, type SyntheticEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -44,7 +44,11 @@ const slides = [
 
 export function HeroSlider() {
   const [current, setCurrent] = useState(0);
-  const [readyToPreload, setReadyToPreload] = useState(false);
+  // Becomes true once (shortly after the first slide has painted) and never resets:
+  // from then on every slide image is mounted, fetched eagerly and decoded up front.
+  const [preloadAll, setPreloadAll] = useState(false);
+  // A slide counts as "loaded" only after its image has loaded AND been decoded,
+  // so a crossfade never starts on a picture the browser still has to decode.
   const [loadedImages, setLoadedImages] = useState<Record<number, boolean>>({ 0: true });
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const [pendingTarget, setPendingTarget] = useState<number | null>(null);
@@ -70,17 +74,26 @@ export function HeroSlider() {
 
   // Once a slide's image has been mounted it stays mounted, so the outgoing
   // slide still has its picture while it sits under the incoming one.
-  // (Images are still loaded lazily: current, next after 3.5s, or a clicked slide.)
   const mountedImagesRef = useRef<Set<number>>(new Set([0]));
 
-  // 1. Defer preloading the next upcoming slide to avoid network contention during initial LCP (3.5s)
+  // 1. After the page has finished loading (so the first slide keeps the network
+  //    to itself for LCP), mount every remaining slide image so they are all
+  //    fetched and decoded well before the first auto-advance at 6s.
   useEffect(() => {
-    setReadyToPreload(false);
-    const idleTimer = setTimeout(() => {
-      setReadyToPreload(true);
-    }, 3500);
-    return () => clearTimeout(idleTimer);
-  }, [current]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      timer = setTimeout(() => setPreloadAll(true), 1000);
+    };
+    if (document.readyState === 'complete') {
+      start();
+    } else {
+      window.addEventListener('load', start, { once: true });
+    }
+    return () => {
+      window.removeEventListener('load', start);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   // Helper to find the next slide that is loaded and has not failed
   const getNextLoadedSlide = useCallback((fromIdx: number): number => {
@@ -107,18 +120,23 @@ export function HeroSlider() {
     }
   }, [current]);
 
-  // Handle successful image load completions
-  const handleImageLoad = useCallback((idx: number) => {
-    setLoadedImages((prev) => {
-      if (prev[idx]) return prev;
-      return { ...prev, [idx]: true };
-    });
+  // Handle successful image load completions: decode before marking the slide ready
+  const handleImageLoad = useCallback((idx: number, img: HTMLImageElement) => {
+    const markReady = () => {
+      setLoadedImages((prev) => {
+        if (prev[idx]) return prev;
+        return { ...prev, [idx]: true };
+      });
 
-    // If this loaded image was the pending target, transition now
-    if (pendingRef.current === idx) {
-      setPendingTarget(null);
-      setCurrent(idx);
-    }
+      // If this loaded image was the pending target, transition now
+      if (pendingRef.current === idx) {
+        setPendingTarget(null);
+        setCurrent(idx);
+      }
+    };
+    // decode() resolves once the bitmap is ready to paint; if it rejects the
+    // image has still loaded, so fall back to marking it ready.
+    img.decode().then(markReady, markReady);
   }, []);
 
   // Handle failed image load - never allow switching to failed slides
@@ -133,6 +151,19 @@ export function HeroSlider() {
       setPendingTarget(null);
     }
   }, []);
+
+  // Stable per-slide handlers. next/image re-runs its <img> ref callback (which
+  // re-assigns img.src and re-requests the image) whenever `onError` changes
+  // identity, so inline arrows here made every re-render reload every mounted
+  // hero image — invisible on localhost, a visible blink on the deployed site.
+  const imageHandlers = useMemo(
+    () =>
+      slides.map((_, idx) => ({
+        onLoad: (e: SyntheticEvent<HTMLImageElement>) => handleImageLoad(idx, e.currentTarget),
+        onError: () => handleImageError(idx),
+      })),
+    [handleImageLoad, handleImageError]
+  );
 
   // Cancel pending target on timeout so the carousel never gets stuck, without revealing a blank slide
   useEffect(() => {
@@ -156,11 +187,7 @@ export function HeroSlider() {
       {/* 1. Background image stack — every layer stays mounted; only opacity changes. */}
       {slides.map((slide, idx) => {
         const isFailed = failedImages[idx];
-        const isNextSlide = idx === (current + 1) % slides.length;
-        if (
-          !isFailed &&
-          (idx === current || (readyToPreload && isNextSlide) || idx === pendingTarget)
-        ) {
+        if (!isFailed && (idx === current || preloadAll || idx === pendingTarget)) {
           mountedImagesRef.current.add(idx);
         }
         const shouldRenderImage = !isFailed && mountedImagesRef.current.has(idx);
@@ -186,8 +213,10 @@ export function HeroSlider() {
                 sizes="100vw"
                 className="object-cover object-center"
                 priority={idx === 0}
-                onLoad={() => handleImageLoad(idx)}
-                onError={() => handleImageError(idx)}
+                loading="eager"
+                decoding={idx === 0 ? 'async' : 'sync'}
+                onLoad={imageHandlers[idx].onLoad}
+                onError={imageHandlers[idx].onError}
               />
             )}
           </div>
