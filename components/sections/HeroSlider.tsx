@@ -203,7 +203,7 @@ export function HeroSlider() {
           <div
             key={idx}
             aria-hidden={idx !== current}
-            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out will-change-[opacity] ${layerState}`}
+            className={`absolute inset-0 pointer-events-none transition-opacity duration-1000 ease-in-out will-change-[opacity] ${layerState}`}
           >
             {shouldRenderImage && (
               <Image

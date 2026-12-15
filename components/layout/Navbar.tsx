@@ -59,7 +59,7 @@ export default function Navbar() {
     <>
     <header
       className={cn(
-        'fixed top-0 left-0 right-0 z-40 transition-colors duration-300',
+        'fixed top-0 left-0 right-0 z-50 transition-colors duration-300',
         (scrolled || pathname !== '/') && !open ? 'bg-[#0b0f19] shadow-md border-b border-white/5' : 'bg-transparent'
       )}
     >
@@ -130,7 +130,7 @@ export default function Navbar() {
     {/* Mobile full-screen menu */}
     <div
       className={cn(
-        'lg:hidden fixed inset-0 z-[45] bg-ink text-white transition-opacity duration-300',
+        'lg:hidden fixed inset-0 z-[55] bg-ink text-white transition-opacity duration-300',
         open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
       )}
       aria-hidden={!open}
