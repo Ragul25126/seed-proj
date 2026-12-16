@@ -331,6 +331,31 @@ export const getAllProjects = cache(
 );
 
 /**
+ * Live display title for a single project (e.g. Home "Featured Projects" cards).
+ * Tagged 'projects', so every CMS project save/delete refreshes it. Returns null
+ * when the project is missing or Supabase is unreachable, so callers keep their
+ * static fallback.
+ */
+export const getProjectTitle = cache(async (slug: string): Promise<string | null> =>
+  unstable_cache(
+    async (): Promise<string | null> => {
+      try {
+        const { data, error } = await retryQuery(() =>
+          getPublicClient().from('projects').select('title').eq('slug', slug).maybeSingle()
+        );
+        if (error || !data?.title) return null;
+        const title = String(data.title).trim();
+        return title || null;
+      } catch {
+        return null;
+      }
+    },
+    ['project-title', slug],
+    { revalidate: 300, tags: ['projects', `project-${slug}`] }
+  )()
+);
+
+/**
  * Lightweight project summary for public listing pages (/projects).
  * Strips full descriptions and secondary gallery URLs to keep initial RSC payload small.
  * Orders strictly by display_order ascending.

@@ -4,6 +4,7 @@ import { Reveal, Stagger, StaggerItem } from '@/components/ui/Reveal';
 import { CountUp } from '@/components/ui/CountUp';
 import { HeroSlider } from '@/components/sections/HeroSlider';
 import { formatPerformanceText } from '@/lib/typography';
+import { getProjectTitle } from '@/lib/projects';
 
 export const metadata = {
   title: 'SEED Engineering — Engineering high-performance buildings',
@@ -29,7 +30,9 @@ const SECTORS = [
   'Sports & Stadiums', 'Entertainment, Cultural & Public Buildings', 'Airports', 'Theme Parks', 'Villas', 'Infrastructure & Sustainable Communities'
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  // Live CMS title for the Ellington Sands card (static text if Supabase is unreachable).
+  const ellingtonTitle = (await getProjectTitle('ellington-sands-1-2')) || 'Ellington Sands';
   return (
     <div className="bg-[#0b0f19] min-h-screen text-slate-300 font-sans selection:bg-gold selection:text-[#0b0f19]">
       <HeroSlider />
@@ -62,7 +65,7 @@ export default function HomePage() {
           <Reveal delay={0.2}>
             <div className="relative aspect-[3/4] md:aspect-[4/5] w-full max-w-md mx-auto lg:ml-auto">
               <Image 
-                src="/projects/mandarin-wasl-tower.webp" 
+                src="/image copy 2.png" 
                 alt="MEP Engineering" 
                 fill 
                 quality={100}
@@ -130,9 +133,9 @@ export default function HomePage() {
 
           <Stagger className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16 max-w-6xl mx-auto">
             {[
-              { img: '/projects/mandarin-wasl-tower.webp', title: 'Mandarin Oriental Wasl Tower', loc: 'DUBAI, UAE' },
+              { img: '/image copy 2.png', title: 'Mandarin Oriental Wasl Tower', loc: 'DUBAI, UAE' },
               { img: '/projects/saas---st-regis-pic-1.webp', title: 'St. Regis Branded Residence', loc: 'ABU DHABI, UAE' },
-              { img: '/projects/ellington-sands-1-2.png', title: 'Ellington Sands 1 & 2', loc: 'DUBAI, UAE' }
+              { img: '/image copy 10.png', title: ellingtonTitle, loc: 'DUBAI, UAE' }
             ].map((proj, idx) => (
               <StaggerItem key={idx}>
                 <div className="group relative overflow-hidden cursor-pointer rounded-sm bg-[#0a1020] border border-white/5 flex flex-col h-full">

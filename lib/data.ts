@@ -108,7 +108,7 @@ export const portfolio: {
         description: "The proposed 4B+G+5P+32F+R+UR Residential Building at Al Maryah Island, Abu Dhabi, UAE."
     },
     {
-        title: "Ellington Sands 1 & 2",
+        title: "Ellington Sands",
         slug: "ellington-sands-1-2",
         division: "mep",
         clientSector: "Residential",
