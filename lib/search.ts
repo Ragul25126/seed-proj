@@ -1,4 +1,3 @@
-import { supabase } from '@/lib/supabase';
 import { portfolio } from '@/lib/data';
 import { fallbackPosts } from '@/lib/blog';
 
@@ -219,47 +218,50 @@ export async function searchWebsiteContent(query: string): Promise<SearchResultI
 
   const results: SearchResultItem[] = [];
 
-  // 1. Search Supabase Projects (or fallback portfolio)
+  // 1. Search Projects — the same live Supabase data (and the same static fallback)
+  //    that the public /projects page renders, via the cached getProjectsSummary().
+  //    Its cache tags ('projects', 'projects-summary') are invalidated by every
+  //    project create / update / delete / reorder in /admin/dashboard/projects,
+  //    so search reflects CMS edits immediately.
   try {
-    const { data: dbProjects, error } = await supabase
-      .from('projects')
-      .select('id, title, slug, description, full_description, location, client_sector, services, project_scale, client')
-      .or(`title.ilike.%${cleanQuery}%,description.ilike.%${cleanQuery}%,full_description.ilike.%${cleanQuery}%,location.ilike.%${cleanQuery}%,client_sector.ilike.%${cleanQuery}%,services.ilike.%${cleanQuery}%`)
-      .limit(10);
+    // Imported lazily so this module stays safe to import from client components (types only).
+    const { getProjectsSummary } = await import('./projects');
+    const projects = await getProjectsSummary();
 
-    if (!error && dbProjects && dbProjects.length > 0) {
-      dbProjects.forEach((p: any) => {
+    projects
+      .filter((p) => {
+        const text = [
+          p.title,
+          p.short_description,
+          p.sector,
+          p.client_sector,
+          p.location,
+          p.division,
+          p.client,
+          p.architect,
+          p.services,
+          p.slug,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return text.includes(cleanQuery);
+      })
+      .slice(0, 10)
+      .forEach((p) => {
+        const sector = p.client_sector || p.sector;
         results.push({
           id: `proj-${p.id || p.slug}`,
           title: p.title,
           category: 'Project',
-          subtitle: `${p.client_sector || p.location || 'MEP Project'}${p.location ? ` • ${p.location}` : ''}`,
-          description: p.description || p.full_description?.substring(0, 160) || `SEED engineering delivery for ${p.title}`,
+          subtitle: `${sector || p.location || 'MEP Project'}${p.location ? ` • ${p.location}` : ''}`,
+          description: p.short_description || `SEED engineering delivery for ${p.title}`,
           href: `/projects/${p.slug}`,
-          badge: p.client_sector || 'Project',
+          badge: sector || 'Project',
         });
       });
-    } else {
-      // Fallback search over portfolio in lib/data.ts if DB returns no results or is unreachable
-      const matchedPortfolio = portfolio.filter((p) => {
-        const text = `${p.title} ${p.description} ${p.location} ${p.clientSector} ${p.services || ''} ${p.client || ''}`.toLowerCase();
-        return text.includes(cleanQuery);
-      });
-
-      matchedPortfolio.forEach((p) => {
-        results.push({
-          id: `proj-fallback-${p.slug}`,
-          title: p.title,
-          category: 'Project',
-          subtitle: `${p.clientSector || p.sector || 'MEP Project'} • ${p.location}`,
-          description: p.description || `SEED MEP engineering for ${p.title} in ${p.location}.`,
-          href: `/projects/${p.slug}`,
-          badge: p.clientSector || p.sector || 'Project',
-        });
-      });
-    }
   } catch (err) {
-    console.warn('[SEED Search] Supabase search error, falling back to static portfolio:', err);
+    console.warn('[SEED Search] Project search error, falling back to static portfolio:', err);
     const matchedPortfolio = portfolio.filter((p) => {
       const text = `${p.title} ${p.description} ${p.location} ${p.clientSector} ${p.services || ''} ${p.client || ''}`.toLowerCase();
       return text.includes(cleanQuery);
