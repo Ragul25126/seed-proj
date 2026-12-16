@@ -135,7 +135,7 @@ export default async function HomePage() {
             {[
               { img: '/image copy 2.png', title: 'Mandarin Oriental Wasl Tower', loc: 'DUBAI, UAE' },
               { img: '/projects/saas---st-regis-pic-1.webp', title: 'St. Regis Branded Residence', loc: 'ABU DHABI, UAE' },
-              { img: '/image copy 10.png', title: ellingtonTitle, loc: 'DUBAI, UAE' }
+              { img: '/image copy 11.png', title: ellingtonTitle, loc: 'DUBAI, UAE' }
             ].map((proj, idx) => (
               <StaggerItem key={idx}>
                 <div className="group relative overflow-hidden cursor-pointer rounded-sm bg-[#0a1020] border border-white/5 flex flex-col h-full">
