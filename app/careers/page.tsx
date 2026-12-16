@@ -1,6 +1,7 @@
 import React from 'react';
 import { getActiveVacanciesCached } from '@/lib/supabase/cached-queries';
 import CareersClient from '@/components/careers/CareersClient';
+import LiveRefresh from '@/components/realtime/LiveRefresh';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -23,5 +24,10 @@ export const metadata = {
 export default async function CareersPage() {
   const vacancies = await getActiveVacanciesCached();
 
-  return <CareersClient vacancies={vacancies} />;
+  return (
+    <>
+      <CareersClient vacancies={vacancies} />
+      <LiveRefresh tables={['vacancies']} />
+    </>
+  );
 }

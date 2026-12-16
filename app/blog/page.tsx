@@ -1,9 +1,10 @@
 import BlogPageClient, { type ArticleItem, type AwardGroupCard } from '@/components/blog/BlogPageClient';
 import { getMediaContentCached } from '@/lib/supabase/cached-queries';
 import { formatCardDate, type MediaItem } from '@/lib/media';
+import LiveRefresh from '@/components/realtime/LiveRefresh';
 
-// Cached HTML, refreshed at most every 60s; CMS edits revalidate /blog immediately.
-export const revalidate = 60;
+// Rendered per request so CMS edits show up on the very next load.
+export const dynamic = 'force-dynamic';
 
 function toCard(item: MediaItem): ArticleItem {
   return {
@@ -26,10 +27,13 @@ export default async function BlogPage() {
   const awards: AwardGroupCard[] = awardGroups.map((g) => ({ organization: g.organization, items: g.entries }));
 
   return (
-    <BlogPageClient
-      mediaCoverages={mediaCoverages}
-      awardsRecognition={awardsRecognition}
-      awards={awards}
-    />
+    <>
+      <BlogPageClient
+        mediaCoverages={mediaCoverages}
+        awardsRecognition={awardsRecognition}
+        awards={awards}
+      />
+      <LiveRefresh tables={['media_items', 'award_groups']} />
+    </>
   );
 }

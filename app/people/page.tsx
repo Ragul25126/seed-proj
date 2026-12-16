@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { PeopleClient } from '@/components/people/PeopleClient';
 import { getAllPeopleCached } from '@/lib/supabase/cached-queries';
+import LiveRefresh from '@/components/realtime/LiveRefresh';
 import { peopleData, type PersonMember } from '@/src/data/people';
 
-// Served as cached HTML (fast TTFB) and regenerated in the background at most every 60s.
-// CMS edits call revalidatePath('/people'), so changes still appear immediately.
-export const revalidate = 60;
+// Rendered per request so CMS edits show up on the very next load.
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'People',
@@ -32,5 +32,10 @@ export default async function PeoplePage() {
         linkedin: row.linkedin || undefined,
       }));
 
-  return <PeopleClient people={people} />;
+  return (
+    <>
+      <PeopleClient people={people} />
+      <LiveRefresh tables={['people']} />
+    </>
+  );
 }

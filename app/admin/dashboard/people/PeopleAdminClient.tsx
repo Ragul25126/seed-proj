@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   createPersonAction,
   updatePersonAction,
@@ -63,6 +64,7 @@ function renumber(list: Person[]): Person[] {
 
 export default function PeopleAdminClient({ initialPeople, tableMissing, loadError }: PeopleAdminClientProps) {
   const [people, setPeople] = useState<Person[]>(initialPeople);
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
@@ -216,6 +218,8 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
       }
       setIsModalOpen(false);
       resetForm();
+      // Re-sync server data (and the router cache) with what was just saved.
+      router.refresh();
     } catch (err: any) {
       setErrorMsg(err.message || 'An unexpected error occurred');
     } finally {
@@ -235,6 +239,7 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
         setPeople(previous);
         alert(`Delete failed: ${res.error}`);
       } else {
+        router.refresh();
         setSuccessMsg(`${p.name} removed.`);
       }
     } catch (err: any) {
@@ -259,6 +264,8 @@ export default function PeopleAdminClient({ initialPeople, tableMissing, loadErr
       if (res.error) {
         setPeople(previous);
         alert(`Reorder failed: ${res.error}`);
+      } else {
+        router.refresh();
       }
     } catch (err: any) {
       setPeople(previous);

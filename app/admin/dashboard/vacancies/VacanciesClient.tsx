@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   createVacancyAction,
   updateVacancyAction,
@@ -42,6 +43,7 @@ interface VacanciesClientProps {
 
 export default function VacanciesClient({ initialVacancies }: VacanciesClientProps) {
   const [vacancies, setVacancies] = useState<Vacancy[]>(initialVacancies);
+  const router = useRouter();
   const [filter, setFilter] = useState<'all' | 'active' | 'archived'>('all');
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -235,6 +237,7 @@ export default function VacanciesClient({ initialVacancies }: VacanciesClientPro
           setSuccessMsg('Vacancy section updated successfully!');
           setIsModalOpen(false);
           resetForm();
+          router.refresh();
         }
       } else {
         const res = await createVacancyAction(payload);
@@ -250,6 +253,7 @@ export default function VacanciesClient({ initialVacancies }: VacanciesClientPro
           setSuccessMsg('Vacancy section created successfully!');
           setIsModalOpen(false);
           resetForm();
+          router.refresh();
         }
       }
     } catch (err: any) {
@@ -272,6 +276,8 @@ export default function VacanciesClient({ initialVacancies }: VacanciesClientPro
           prev.map(item => (item.id === v.id ? { ...item, is_active: v.is_active } : item))
         );
         alert(`Failed to update status: ${res.error}`);
+      } else {
+        router.refresh();
       }
     } catch (err: any) {
       setVacancies(prev =>
@@ -292,6 +298,7 @@ export default function VacanciesClient({ initialVacancies }: VacanciesClientPro
         setVacancies(prev => [...prev, v]);
         alert(`Delete failed: ${res.error}`);
       } else {
+        router.refresh();
         setSuccessMsg('Vacancy section deleted successfully.');
       }
     } catch (err: any) {

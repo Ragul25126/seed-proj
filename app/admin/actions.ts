@@ -18,6 +18,9 @@ try {
  * IMPORTANT: busts Next.js cache so layout and project order reflect DB immediately.
  */
 function revalidateProjectRoutes(slug?: string) {
+  // Purge the whole route tree (Data Cache + Full Route Cache + client Router Cache)
+  // so every public page, and the search API, serves the saved content on next load.
+  revalidatePath('/', 'layout');
   if (slug) {
     revalidatePath(`/projects/${slug}`);
     revalidatePath(`/projects/${slug}`, 'page');
@@ -958,6 +961,9 @@ export async function deleteInquiryAction(inquiryId: string) {
 // ─── 5. Vacancy Actions ──────────────────────────────────────────────────────
 
 function revalidateVacancyRoutes() {
+  // Purge the whole route tree (Data Cache + Full Route Cache + client Router Cache)
+  // so every public page, and the search API, serves the saved content on next load.
+  revalidatePath('/', 'layout');
   revalidatePath('/careers');
   revalidatePath('/admin/dashboard/vacancies');
   revalidateTag('vacancies');
@@ -1160,6 +1166,9 @@ export async function uploadVacancyPosterAction(formData: FormData) {
 // ─── 6. People Actions ───────────────────────────────────────────────────────
 
 function revalidatePeopleRoutes() {
+  // Purge the whole route tree (Data Cache + Full Route Cache + client Router Cache)
+  // so every public page, and the search API, serves the saved content on next load.
+  revalidatePath('/', 'layout');
   revalidatePath('/people');
   revalidatePath('/people', 'page');
   revalidatePath('/admin/dashboard/people');
@@ -1464,6 +1473,9 @@ export interface AwardGroupInput {
 }
 
 function revalidateMediaRoutes() {
+  // Purge the whole route tree (Data Cache + Full Route Cache + client Router Cache)
+  // so every public page, and the search API, serves the saved content on next load.
+  revalidatePath('/', 'layout');
   revalidatePath('/blog');
   revalidatePath('/blog', 'page');
   revalidatePath('/blog/[slug]', 'page');

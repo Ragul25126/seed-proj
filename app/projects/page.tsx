@@ -1,8 +1,11 @@
 import { getProjectsSummary } from '@/lib/projects';
 import ProjectsContentWrapper from './ProjectsContent';
+import LiveRefresh from '@/components/realtime/LiveRefresh';
 
-// ISR with 5-minute background revalidation; immediately invalidated on CMS updates via revalidatePath('/projects') and revalidateTag('projects')
-export const revalidate = 300;
+// Rendered per request so a CMS save is never hidden behind cached HTML. The data
+// itself stays in the tagged Data Cache (getProjectsSummary), which every project
+// mutation invalidates, so rendering remains fast.
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Projects Portfolio',
@@ -29,6 +32,11 @@ export const metadata = {
 export default async function ProjectsPage() {
   const projects = await getProjectsSummary();
 
-  return <ProjectsContentWrapper projects={projects as any} />;
+  return (
+    <>
+      <ProjectsContentWrapper projects={projects as any} />
+      <LiveRefresh tables={['projects', 'project_images']} />
+    </>
+  );
 }
 

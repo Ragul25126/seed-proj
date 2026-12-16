@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   createMediaItemAction,
   updateMediaItemAction,
@@ -146,6 +147,7 @@ export default function MediaAdminClient({
   loadError,
 }: MediaAdminClientProps) {
   const [items, setItems] = useState<MediaItem[]>(initialItems);
+  const router = useRouter();
   const [groups, setGroups] = useState<AwardGroup[]>(initialGroups);
   const [tab, setTab] = useState<TabKey>('media');
   const [search, setSearch] = useState('');
@@ -282,6 +284,8 @@ export default function MediaAdminClient({
         setErrorMsg(res.error || 'Save failed');
         return;
       }
+      // Re-sync server data (and the router cache) with what was just saved.
+      router.refresh();
 
       const saved: MediaItem = {
         id: editingItem ? editingItem.id : (res as any).id,
@@ -333,6 +337,7 @@ export default function MediaAdminClient({
         setItems(previous);
         alert(`Delete failed: ${res.error}`);
       } else {
+        router.refresh();
         setSuccessMsg(`“${item.title}” deleted.`);
       }
     } catch (err: any) {
@@ -354,6 +359,8 @@ export default function MediaAdminClient({
       if (res.error) {
         setItems(previous);
         alert(`Reorder failed: ${res.error}`);
+      } else {
+        router.refresh();
       }
     } catch (err: any) {
       setItems(previous);
@@ -418,6 +425,8 @@ export default function MediaAdminClient({
         setErrorMsg(res.error || 'Save failed');
         return;
       }
+      // Re-sync server data (and the router cache) with what was just saved.
+      router.refresh();
 
       const saved: AwardGroup = {
         id: editingGroup ? editingGroup.id : (res as any).id,
@@ -453,6 +462,7 @@ export default function MediaAdminClient({
         setGroups(previous);
         alert(`Delete failed: ${res.error}`);
       } else {
+        router.refresh();
         setSuccessMsg(`“${group.organization}” deleted.`);
       }
     } catch (err: any) {
@@ -472,6 +482,8 @@ export default function MediaAdminClient({
       if (res.error) {
         setGroups(previous);
         alert(`Reorder failed: ${res.error}`);
+      } else {
+        router.refresh();
       }
     } catch (err: any) {
       setGroups(previous);
