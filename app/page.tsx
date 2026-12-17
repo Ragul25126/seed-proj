@@ -151,7 +151,7 @@ export default async function HomePage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/90 via-[#0f172a]/20 to-transparent opacity-90 transition-opacity duration-300 pointer-events-none" />
                   <div className="absolute inset-0 p-8 flex flex-col justify-end pointer-events-none">
                     <span className="text-gold text-[10px] font-semibold tracking-[0.2em] uppercase mb-3 block">{proj.loc}</span>
-                    <h3 className="font-sans text-xl md:text-2xl font-bold text-white group-hover:text-gold transition-colors leading-snug">{proj.title}</h3>
+                    <h3 className="font-sans text-xl md:text-2xl font-bold text-white group-hover:text-gold transition-colors leading-snug md:min-h-[4.125em] xl:min-h-[2.75em]">{proj.title}</h3>
                   </div>
                 </div>
               </StaggerItem>
